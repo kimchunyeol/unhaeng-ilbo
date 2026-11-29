@@ -1247,7 +1247,7 @@ p.scmsg small{display:block;font-weight:500;color:var(--muted);font-family:var(-
       document.body.appendChild(ov);
       const video=ov.querySelector('video'),stage=ov.querySelector('.scstage'),poly=ov.querySelector('polygon'),hint=ov.querySelector('#camHint'),shot=ov.querySelector('[data-a=shot]');
       let stream=null,raf=0,quad=null,target=null,closed=false,lastDetect=0,lastFound=0,gap=90,stableSince=0,prevT=null,shooting=false;
-      let bestSharp=0,badSince=0,blurSince=0,autoFired=false,warnedBlur=0,lastQ=null;
+      let bestSharp=0,badSince=0,blurSince=0,autoFired=false,warnedBlur=0,lastQ=null,sharpHist=[],retried=0;
       let auto=true;try{auto=localStorage.getItem(LS+'autoShot')!=='0'}catch(e){}
       const armAt=performance.now()+(opts.autoDelay||1500); // 열자마자 바로 찍히지 않게
       const autoBtn=ov.querySelector('[data-a=auto]');
@@ -1290,14 +1290,15 @@ p.scmsg small{display:block;font-weight:500;color:var(--muted);font-family:var(-
           // 흔들림 없이 가만히 있는지 (모서리 움직임이 화면의 1.2% 이내)
           const lim=Math.max(video.videoWidth,video.videoHeight)*0.012;
           const still=target.found&&prevT&&prevT.found&&target.every((p,i)=>Math.hypot(p[0]-prevT[i][0],p[1]-prevT[i][1])<lim);
-          if(still){if(!stableSince)stableSince=ts}else{stableSince=0;bestSharp=0}
+          if(still){if(!stableSince)stableSince=ts}else{stableSince=0;bestSharp=0;sharpHist=[]}
           prevT=target;
           const big=target.found&&quadArea(target)>=video.videoWidth*video.videoHeight*0.2; // 너무 가까우면 아이폰 카메라 초점이 안 맞아서, 조금 떨어져도 찍게
           // 흔들림 · 빛 반사 · 어두움 살피기
           let lq=null;if(big){try{lq=frameQuality(video,target)}catch(e){}}
           lastQ=lq;
-          if(lq&&stableSince)bestSharp=Math.max(bestSharp,lq.sharp);
-          const blurry=!!lq&&(lq.sharp<10||(bestSharp>0&&lq.sharp<bestSharp*0.6)); // 실내 조명에선 사진이 원래 덜 또렷해서 기준을 낮게
+          // 조명 아래에선 화면마다 또렷함이 들쭉날쭉해서, 최근 화면들의 '보통 값'(중간값)과 비교
+          if(lq&&stableSince){sharpHist.push(lq.sharp);if(sharpHist.length>9)sharpHist.shift();bestSharp=sharpHist.slice().sort((a,b)=>a-b)[sharpHist.length>>1]}
+          const blurry=!!lq&&(lq.sharp<8||(sharpHist.length>=3&&lq.sharp<bestSharp*0.55));
           const glare=!!lq&&lq.glare>0.012,dark=!!lq&&lq.med<70;
           if((glare||dark)&&big){if(!badSince)badSince=ts}else badSince=0;
           if(blurry){if(!blurSince)blurSince=ts}else blurSince=0;
@@ -1307,10 +1308,10 @@ p.scmsg small{display:block;font-weight:500;color:var(--muted);font-family:var(-
           else if(!big)hint.textContent='조금 더 가까이 대 주세요 (숫자가 작으면 못 읽어요)';
           else if(dark&&!badLong)hint.textContent='너무 어두워요. 밝은 쪽으로 옮기거나 실내등을 켜 주세요';
           else if(glare&&!badLong)hint.textContent='빛이 반사돼요. 휴대폰 각도를 조금 기울여 주세요';
-          else if(blurry&&!blurLong)hint.textContent='흔들려요. 잠깐 멈춰 주세요';
+          else if(blurry&&!blurLong&&!(stableSince&&ts-stableSince>1500))hint.textContent='흔들려요. 잠깐 멈춰 주세요';
           else if(auto&&stableSince)hint.textContent='그대로 계세요… 곧 찍어요';
           else hint.textContent=auto?'노란 선이 종이에 맞게 비추고 잠깐 가만히 계세요':'노란 선이 종이 테두리에 맞으면 셔터를 누르세요';
-          const okToShoot=big&&stableSince&&(!blurry||blurLong)&&(!(glare||dark)||badLong);
+          const okToShoot=big&&stableSince&&(!blurry||blurLong||ts-stableSince>2500)&&(!(glare||dark)||badLong);
           poly.classList.toggle('ready',!!(auto&&okToShoot));
           if(auto&&okToShoot&&ts>armAt&&ts-stableSince>900){shooting=true;autoFired=true;shot.click()}
         }
@@ -1329,13 +1330,13 @@ p.scmsg small{display:block;font-weight:500;color:var(--muted);font-family:var(-
         let pq=null;try{pq=findPaper(c,1400)}catch(e){}
         // 찍힌 사진이 흔들렸으면: 자동이면 다시 찍고, 직접 누른 거면 한 번 더 누를 때 그대로 씀
         let fq=null;try{if(pq&&pq.found)fq=frameQuality(c,pq)}catch(e){}
-        const shaky=fq&&bestSharp>15&&fq.sharp<bestSharp*0.5; // 방금 화면보다 확 흐려졌을 때만 (실내 조명 기준 완화)
+        const shaky=fq&&bestSharp>12&&fq.sharp<bestSharp*0.45&&retried<1; // 보통보다 확 흐려졌을 때만, 다시 찍기는 한 번만
         const wasAuto=autoFired;autoFired=false;
         if(shaky&&(wasAuto||performance.now()-warnedBlur>4000)){
           ov.querySelector('.camflash').classList.remove('on');
           hint.textContent=wasAuto?'흔들렸어요. 가만히 계시면 다시 찍어요':'흔들렸어요. 다시 찍거나, 이대로 쓰려면 한 번 더 누르세요';
           if(!wasAuto)warnedBlur=performance.now();
-          stableSince=0;bestSharp=0;shot.disabled=false;shooting=false;lastDetect=performance.now()+600;return;
+          retried++;stableSince=0;bestSharp=0;sharpHist=[];shot.disabled=false;shooting=false;lastDetect=performance.now()+600;return;
         }
         hint.textContent='스캔하는 중…';
         let out;try{out=warpScan(c,pq||findPaper(c,1400))}catch(e){c._photo=c;out=c}
