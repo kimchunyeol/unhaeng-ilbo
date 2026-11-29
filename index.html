@@ -1292,7 +1292,7 @@ p.scmsg small{display:block;font-weight:500;color:var(--muted);font-family:var(-
           const still=target.found&&prevT&&prevT.found&&target.every((p,i)=>Math.hypot(p[0]-prevT[i][0],p[1]-prevT[i][1])<lim);
           if(still){if(!stableSince)stableSince=ts}else{stableSince=0;bestSharp=0}
           prevT=target;
-          const big=target.found&&quadArea(target)>=video.videoWidth*video.videoHeight*0.33;
+          const big=target.found&&quadArea(target)>=video.videoWidth*video.videoHeight*0.2; // 너무 가까우면 아이폰 카메라 초점이 안 맞아서, 조금 떨어져도 찍게
           // 흔들림 · 빛 반사 · 어두움 살피기
           let lq=null;if(big){try{lq=frameQuality(video,target)}catch(e){}}
           lastQ=lq;
