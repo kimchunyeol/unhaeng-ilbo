@@ -1294,19 +1294,20 @@ p.scmsg small{display:block;font-weight:500;color:var(--muted);font-family:var(-
           let lq=null;if(big){try{lq=frameQuality(video,target)}catch(e){}}
           lastQ=lq;
           if(lq&&stableSince)bestSharp=Math.max(bestSharp,lq.sharp);
-          const blurry=!!lq&&(lq.sharp<20||(bestSharp>0&&lq.sharp<bestSharp*0.6));
+          const blurry=!!lq&&(lq.sharp<10||(bestSharp>0&&lq.sharp<bestSharp*0.6)); // 실내 조명에선 사진이 원래 덜 또렷해서 기준을 낮게
           const glare=!!lq&&lq.glare>0.012,dark=!!lq&&lq.med<70;
           if((glare||dark)&&big){if(!badSince)badSince=ts}else badSince=0;
           if(blurry){if(!blurSince)blurSince=ts}else blurSince=0;
           const badLong=badSince&&ts-badSince>4000; // 4초 넘게 못 고치면 그냥 찍음 (보정해서 읽어 봄)
+          const blurLong=blurSince&&ts-blurSince>2500; // 가만히 있는데도 계속 흐리면 (조명 아래) 그냥 찍음
           if(!target.found)hint.textContent='계근표가 화면에 꽉 차게 비춰 주세요';
           else if(!big)hint.textContent='조금 더 가까이 대 주세요 (숫자가 작으면 못 읽어요)';
           else if(dark&&!badLong)hint.textContent='너무 어두워요. 밝은 쪽으로 옮기거나 실내등을 켜 주세요';
           else if(glare&&!badLong)hint.textContent='빛이 반사돼요. 휴대폰 각도를 조금 기울여 주세요';
-          else if(blurry)hint.textContent=blurSince&&ts-blurSince>3000?'초점이 안 맞아요. 휴대폰을 조금 떨어뜨려 주세요':'흔들려요. 잠깐 멈춰 주세요';
+          else if(blurry&&!blurLong)hint.textContent='흔들려요. 잠깐 멈춰 주세요';
           else if(auto&&stableSince)hint.textContent='그대로 계세요… 곧 찍어요';
           else hint.textContent=auto?'노란 선이 종이에 맞게 비추고 잠깐 가만히 계세요':'노란 선이 종이 테두리에 맞으면 셔터를 누르세요';
-          const okToShoot=big&&stableSince&&!blurry&&(!(glare||dark)||badLong);
+          const okToShoot=big&&stableSince&&(!blurry||blurLong)&&(!(glare||dark)||badLong);
           poly.classList.toggle('ready',!!(auto&&okToShoot));
           if(auto&&okToShoot&&ts>armAt&&ts-stableSince>900){shooting=true;autoFired=true;shot.click()}
         }
@@ -1325,7 +1326,7 @@ p.scmsg small{display:block;font-weight:500;color:var(--muted);font-family:var(-
         let pq=null;try{pq=findPaper(c,1400)}catch(e){}
         // 찍힌 사진이 흔들렸으면: 자동이면 다시 찍고, 직접 누른 거면 한 번 더 누를 때 그대로 씀
         let fq=null;try{if(pq&&pq.found)fq=frameQuality(c,pq)}catch(e){}
-        const shaky=fq&&(fq.sharp<20||(bestSharp>0&&fq.sharp<bestSharp*0.55));
+        const shaky=fq&&bestSharp>15&&fq.sharp<bestSharp*0.5; // 방금 화면보다 확 흐려졌을 때만 (실내 조명 기준 완화)
         const wasAuto=autoFired;autoFired=false;
         if(shaky&&(wasAuto||performance.now()-warnedBlur>4000)){
           ov.querySelector('.camflash').classList.remove('on');
