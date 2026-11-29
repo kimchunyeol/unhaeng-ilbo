@@ -913,6 +913,9 @@ p.scmsg small{display:block;font-weight:500;color:var(--muted);font-family:var(-
     if(best)best.score=score;
     if(!best&&s.length>=2){const g=s[0];const tr=s.slice(1).find(v=>Math.abs(v-tareHint)<=1.5);
       if(tr!=null&&g-tr>1)best={gross:g,tare:tr,net:Math.round((g-tr)*100)/100,score:20,guess:true}}
+    // 공차중량만 못 읽었을 때: 총중량 − 실중량이 빈 차 무게쯤이면 실중량을 그대로 씀
+    if(!best&&s.length>=2){for(const g of s){const n=s.find(v=>v<g&&v>=5&&Math.abs(g-v-tareHint)<=1.5);
+      if(n!=null){best={gross:g,tare:Math.round((g-n)*100)/100,net:n,score:19,guess:true};break}}}
     return {values:s,match:best};
   }
   /* ---------- 문서 스캔: 종이 찾기 → 반듯하게 펴기 → 흰 바탕 흑백 ---------- */
@@ -1463,6 +1466,18 @@ p.scmsg small{display:block;font-weight:500;color:var(--muted);font-family:var(-
   }
   function getTare(){try{return parseFloat(localStorage.getItem(LS+'tare'))||17.3}catch(e){return 17.3}}
   function setTare(v){try{localStorage.setItem(LS+'tare',String(v))}catch(e){}}
+  // 표 칸막이 선 지우기: 가로·세로로 길게 이어진 검은 줄을 흰색으로 (Tesseract가 선 때문에 숫자를 못 읽는 양식이 있음)
+  function noLinesData(d,W,H){
+    const dark=new Uint8Array(W*H);for(let i=0,j=0;j<dark.length;i+=4,j++)dark[j]=d[i]<128?1:0;
+    const kill=new Uint8Array(W*H),LH=Math.max(40,W/10|0),LV=Math.max(40,H/10|0);
+    for(let y=0;y<H;y++){let x=0;const r=y*W;while(x<W){if(dark[r+x]){const s=x;while(x<W&&dark[r+x])x++;if(x-s>=LH)for(let k=s;k<x;k++)kill[r+k]=1}else x++}}
+    for(let x=0;x<W;x++){let y=0;while(y<H){if(dark[y*W+x]){const s=y;while(y<H&&dark[y*W+x])y++;if(y-s>=LV)for(let k=s;k<y;k++)kill[k*W+x]=1}else y++}}
+    for(let i=0,j=0;j<dark.length;i+=4,j++){const v=dark[j]&&!kill[j]?0:255;d[i]=d[i+1]=d[i+2]=v;d[i+3]=255}
+  }
+  function noLines(c){
+    const o=document.createElement('canvas');o.width=c.width;o.height=c.height;const g=o.getContext('2d');g.drawImage(c,0,0);
+    const im=g.getImageData(0,0,o.width,o.height);noLinesData(im.data,o.width,o.height);g.putImageData(im,0,0);return o;
+  }
   async function readTicket(srcs,onStep){
     const w=await getOcr();
     let lastVals=[],best=null,lastText='';
@@ -1483,10 +1498,12 @@ p.scmsg small{display:block;font-weight:500;color:var(--muted);font-family:var(-
       for(const deg of [0,270,90,180]){
         onStep&&onStep(deg);
         // 흩어진 글자 모드로 먼저, 못 찾으면 줄글 모드로 한 번 더 (양식마다 잘 읽히는 모드가 다름)
-        let data=null,p=null;
-        for(const mode of ['11','3']){
-          await w.setParameters({tessedit_pageseg_mode:mode});
-          const r=await w.recognize(rotated(base,deg));
+        let data=null,p=null;const rc=rotated(base,deg);let nl=null;
+        for(const mode of ['11','3','3L','11L']){
+          // L: 표 칸막이 선을 지우고 다시 읽기 — 이 방향에서 숫자가 조금이라도 보였을 때만 (시간 아끼려고)
+          if(mode.endsWith('L')){if(!p||!p.values.length)break;nl=nl||noLines(rc)}
+          await w.setParameters({tessedit_pageseg_mode:mode.replace('L','')});
+          const r=await w.recognize(mode.endsWith('L')?nl:rc);
           const pp=weighParse(r.data.text,getTare());
           if(!p||(pp.match&&(!p.match||pp.match.score>p.match.score))||(!p.match&&pp.values.length>p.values.length)){p=pp;data=r.data}
           if(p.match&&p.match.score>=38)break;
@@ -1588,7 +1605,7 @@ p.scmsg small{display:block;font-weight:500;color:var(--muted);font-family:var(-
       try{img.src=URL.createObjectURL(scanBlobs[target])}catch(e){}
       msg.style.color='';msg.innerHTML=`${label} 계근표 읽는 중…<small>처음 한 번은 읽기 도구를 받느라 10초쯤 걸려요</small>`;
       try{
-        const p=await readTicket([scanned._photo,scanned._plain],deg=>{if(deg)msg.innerHTML=`${label} 계근표 읽는 중…<small>사진 방향을 돌려서 다시 보는 중</small>`});
+        const p=await readTicket([scanned._photo,scanned._plain,scanned],deg=>{if(deg)msg.innerHTML=`${label} 계근표 읽는 중…<small>사진 방향을 돌려서 다시 보는 중</small>`});
         const field=$(target);
         if(!field){return} // 그사이 입력창을 닫았으면 그만
         const role=target==='fLoad'?'from':'to',nameEl=$(target==='fLoad'?'fFrom':'fTo');
