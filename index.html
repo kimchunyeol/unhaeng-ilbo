@@ -1760,16 +1760,6 @@ p.scmsg small{display:block;font-weight:500;color:var(--muted);font-family:var(-
         <label>계근비 (원)<input id="fFee" class="num" inputmode="numeric" value="${r.fee??''}" placeholder="없으면 비움"></label>
         <label>메모<input id="fNote" value="${esc(r.note)}" placeholder="예: 상차수량"></label>
       </div>
-      <div class="scan">
-        <button type="button" class="scanbtn" id="scanStart">📷 계근표 스캔 <small>${isSplit?'하차 계근표':'상차 → 하차 차례로'}</small></button>
-        <input id="scanFile" type="file" accept="image/*" hidden>
-        ${(isSplit?['fUnload']:['fLoad','fUnload']).map(t=>`<div class="scanres" id="scanOut_${t}" hidden>
-          <div class="scanrow"><img alt="${t==='fLoad'?'상차':'하차'} 계근표 스캔본">
-            <div class="scaninfo"><p class="scmsg"></p><div class="chips"></div></div></div>
-          <button type="button" class="scansave" data-for="${t}" hidden></button>
-        </div>`).join('')}
-        <button type="button" class="scansave" id="scanSaveAll" hidden></button>
-      </div>
       <div class="row">
         <button type="button" id="cancel">닫기</button>
         <button type="submit" class="primary">저장</button>
@@ -1782,7 +1772,6 @@ p.scmsg small{display:block;font-weight:500;color:var(--muted);font-family:var(-
     const close=()=>{m.hidden=true;m.innerHTML=''};
     $('cancel').onclick=close;
     m.querySelectorAll('[data-fill]').forEach(b=>b.onclick=()=>{const el=$(b.dataset.fill);el.value=b.dataset.v;el.classList.remove('guess')});
-    wireScan();
     const acc=$('fAccept');
     if(acc){
       const on=()=>acc.getAttribute('aria-pressed')==='true';
