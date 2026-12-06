@@ -131,6 +131,8 @@ input.num{font-family:var(--num)}
 .bar .fill{height:100%;background:var(--band);border-radius:6px}
 .bar .val{font-family:var(--num);font-size:13px;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
 .bar .val em{font-style:normal;color:var(--muted);font-weight:500}
+.photobtns{display:flex;gap:8px;flex-wrap:wrap}
+.photobtns .scanbtn small{display:block;font-weight:500;font-size:12px;color:var(--muted);margin-top:2px}
 .scan{display:flex;flex-direction:column;gap:10px;border:1px dashed var(--line);border-radius:12px;padding:12px}
 .scanbtns{display:flex;gap:8px;flex-wrap:wrap}
 .scanbtn{flex:1 1 140px;border:1px solid var(--band);background:var(--chip);color:var(--ink);border-radius:12px;padding:13px 10px;font-weight:700;font-size:15px}
@@ -1207,6 +1209,11 @@ p.scmsg small{display:block;font-weight:500;color:var(--muted);font-family:var(-
   }
 
   // 바로 스캔: 모서리를 자동으로 찾아서 곧장 펴기 (조금 어긋나도 그대로)
+  // vFlat 같은 스캔 앱으로 찍은 사진: 이미 반듯하게 잘려 있어서 자르지 않고 그대로 읽음 (카메라 안 켜서 가벼움)
+  async function loadPhoto(file){
+    let c;try{c=toCanvas(await loadImg(file),2000)}catch(e){return null}
+    c._photo=c;return c;
+  }
   async function autoScan(file){
     let src;try{src=toCanvas(await loadImg(file),2600)}catch(e){return null}
     await new Promise(r=>setTimeout(r,20));
@@ -1599,14 +1606,14 @@ p.scmsg small{display:block;font-weight:500;color:var(--muted);font-family:var(-
       const label=LABEL[target];
       const saveLabel=()=>{save.classList.remove('done');save.innerHTML=`📥 ${label} 스캔본 사진첩에 저장<small>누른 뒤 아래 공유창에서 “이미지 저장”을 누르세요</small>`};
       out.hidden=false;chips.innerHTML='';save.hidden=true;saveLabel();img.removeAttribute('src');
-      msg.style.color='';msg.textContent=`${label} 계근표 스캔하는 중…`;
+      msg.style.color='';msg.textContent=`${label} 계근표 사진 여는 중…`;
       const scanned=await getScanned();
       if(!scanned){msg.style.color='var(--danger)';msg.textContent='사진을 열지 못했어요. 다시 찍어 주세요.';return}
       scanBlobs[target]=await canvasBlob(scanned);
       try{img.src=URL.createObjectURL(scanBlobs[target])}catch(e){}
       msg.style.color='';msg.innerHTML=`${label} 계근표 읽는 중…<small>처음 한 번은 읽기 도구를 받느라 10초쯤 걸려요</small>`;
       try{
-        const p=await readTicket([scanned._photo,scanned._plain,scanned],deg=>{if(deg)msg.innerHTML=`${label} 계근표 읽는 중…<small>사진 방향을 돌려서 다시 보는 중</small>`});
+        const p=await readTicket([...new Set([scanned._photo,scanned._plain,scanned].filter(Boolean))],deg=>{if(deg)msg.innerHTML=`${label} 계근표 읽는 중…<small>사진 방향을 돌려서 다시 보는 중</small>`});
         const field=$(target);
         if(!field){return} // 그사이 입력창을 닫았으면 그만
         const role=target==='fLoad'?'from':'to',nameEl=$(target==='fLoad'?'fFrom':'fTo');
@@ -1655,7 +1662,7 @@ p.scmsg small{display:block;font-weight:500;color:var(--muted);font-family:var(-
           chips.innerHTML=others.length?'<span class="hint" style="width:100%">다른 숫자가 맞으면 누르세요</span>'+others.map(v=>`<button type="button" data-pick="${v}">${v.toFixed(2)}</button>`).join(''):'';
         }else{
           msg.style.color='var(--danger)';
-          msg.innerHTML=`숫자를 확실히 읽지 못했어요. ${label}수량을 직접 넣어 주세요.<small>계근표가 화면에 꽉 차고 밝게 나오게 다시 찍으면 더 잘 읽어요</small>`;
+          msg.innerHTML=`숫자를 확실히 읽지 못했어요. ${label}수량을 직접 넣어 주세요.<small>vFlat에서 계근표가 화면에 꽉 차고 밝게 나오게 찍으면 더 잘 읽어요</small>`;
           chips.innerHTML=p.values.length?'<span class="hint" style="width:100%">읽은 숫자 중에 있으면 누르세요</span>'+p.values.map(v=>`<button type="button" data-pick="${v}">${v.toFixed(2)}</button>`).join(''):'';
         }
         if(nameNote){const sm=document.createElement('span');sm.className='namenote';sm.innerHTML=nameNote;msg.insertBefore(sm,msg.querySelector('small'))}
@@ -1687,16 +1694,17 @@ p.scmsg small{display:block;font-weight:500;color:var(--muted);font-family:var(-
         else step(i+1);
       }
     };
-    const startBtn=$('scanStart');
-    if(startBtn)startBtn.onclick=()=>step(0);
+    // 사진첩에서 고르기 (vFlat 스캔본 등) — 카메라는 안 씀
+    document.querySelectorAll('[data-photo]').forEach(b=>b.onclick=()=>{pending={target:b.dataset.photo,next:()=>{}};inp.value='';inp.click()});
     inp.onchange=()=>{
       const f=inp.files&&inp.files[0];if(!f||!pending)return;
-      const {target,next}=pending;pending=null;
-      run(target,()=>autoScan(f));next();
+      const {target}=pending;pending=null;
+      run(target,()=>loadPhoto(f));
     };
     // 상차·하차 스캔이 둘 다 있으면 버튼 하나로 2장 한꺼번에
     const allBtn=$('scanSaveAll');
     function refreshSave(){
+      return; // 이미 사진첩에 있는 사진이라 다시 저장할 필요 없음
       const ready=steps.filter(t=>scanReady[t]&&scanBlobs[t]);
       const both=ready.length===2;
       steps.forEach(t=>{const b=document.querySelector(`.scansave[data-for="${t}"]`);if(b)b.hidden=both||!scanReady[t]});
@@ -1760,6 +1768,16 @@ p.scmsg small{display:block;font-weight:500;color:var(--muted);font-family:var(-
         <label>계근비 (원)<input id="fFee" class="num" inputmode="numeric" value="${r.fee??''}" placeholder="없으면 비움"></label>
         <label>메모<input id="fNote" value="${esc(r.note)}" placeholder="예: 상차수량"></label>
       </div>
+      <div class="scan">
+        <div class="photobtns">${(isSplit?['fUnload']:['fLoad','fUnload']).map(t=>`<button type="button" class="scanbtn" data-photo="${t}">🖼 ${t==='fLoad'?'상차':'하차'} 계근표 사진<small>사진첩에서 골라 숫자 읽기</small></button>`).join('')}</div>
+        <input id="scanFile" type="file" accept="image/*" hidden>
+        ${(isSplit?['fUnload']:['fLoad','fUnload']).map(t=>`<div class="scanres" id="scanOut_${t}" hidden>
+          <div class="scanrow"><img alt="${t==='fLoad'?'상차':'하차'} 계근표 사진">
+            <div class="scaninfo"><p class="scmsg"></p><div class="chips"></div></div></div>
+          <button type="button" class="scansave" data-for="${t}" hidden></button>
+        </div>`).join('')}
+        <button type="button" class="scansave" id="scanSaveAll" hidden></button>
+      </div>
       <div class="row">
         <button type="button" id="cancel">닫기</button>
         <button type="submit" class="primary">저장</button>
@@ -1772,6 +1790,7 @@ p.scmsg small{display:block;font-weight:500;color:var(--muted);font-family:var(-
     const close=()=>{m.hidden=true;m.innerHTML=''};
     $('cancel').onclick=close;
     m.querySelectorAll('[data-fill]').forEach(b=>b.onclick=()=>{const el=$(b.dataset.fill);el.value=b.dataset.v;el.classList.remove('guess')});
+    wireScan();
     const acc=$('fAccept');
     if(acc){
       const on=()=>acc.getAttribute('aria-pressed')==='true';
