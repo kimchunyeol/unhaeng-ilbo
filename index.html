@@ -486,7 +486,7 @@ p.scmsg small{display:block;font-weight:500;color:var(--muted);font-family:var(-
       const bad=new Set(checkRows(rows).map(x=>x.i));
       tb.innerHTML=rows.map((r,i)=>{
         let d='';
-        if(r.d){const w=new Date(ym.y,ym.m-1,r.d).getDay();d=`${r.d}<small>${WD[w]}</small>`}
+        if(r.d){const w=new Date(ym.y,ym.m-1,r.d).getDay();d=`${r.d}<small>(${WD[w]})</small>`}
         const fee=r.fee!=null?won(r.fee):'';
         const feeCell=fee?`<td class="n">${fee}</td>`:`<td class="memo">${esc(r.note)}</td>`;
         return `<tr data-i="${i}"${bad.has(i)?' class="warn"':''}><td class="d">${d}</td><td>${esc(r.from)}</td><td>${esc(r.to)}</td><td class="n">${f2(r.load)}</td><td class="n">${f2(r.unload)}</td>${feeCell}</tr>`;
